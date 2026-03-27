@@ -1,0 +1,130 @@
+---
+title: "Security Overview"
+description: "What must be addressed before going to production"
+---
+
+## Priority Levels
+
+<Warning>
+  The items marked **Critical** must be fixed before any real user is on the
+  platform. The template URL whitelist in particular — without it, a database
+  compromise leads directly to code execution in every customer's browser.
+</Warning>
+
+## Critical — Fix Before Any Real User
+
+### 1. Template URL Whitelist
+
+The host does this:
+
+```javascript
+import(store.templateUrl); // executes whatever JavaScript is at this URL
+```
+
+If an attacker modifies `templateUrl` in the database, the next customer executes the attacker's JavaScript. Fix in `LoadTemplate.ts`:
+
+```typescript
+const ALLOWED_ORIGIN = "https://api.J-Store.com";
+
+if (!remoteUrl.startsWith(ALLOWED_ORIGIN)) {
+  throw new Error(`Blocked: template URL not from trusted origin`);
+}
+```
+
+### 2. HTTPS
+
+Without SSL, every request travels as plain text. An attacker who intercepts the API response can modify `templateUrl` before it reaches the browser — bypassing the URL whitelist entirely.
+
+```bash
+sudo certbot --nginx -d J-Store.com -d api.J-Store.com -d *.J-Store.com
+```
+
+### 3. Database Port Firewalled
+
+```bash
+# On the Database VPS — only allow connections from the backend VPS IP
+ufw allow from <BACKEND_VPS_IP> to any port 5432
+ufw deny 5432
+```
+
+### 4. SSH Password Authentication Disabled
+
+```bash
+# /etc/ssh/sshd_config
+PasswordAuthentication no
+PubkeyAuthentication yes
+PermitRootLogin no
+```
+
+## Important — Fix Before Public Launch
+
+### Rate Limiting on API
+
+```nginx
+limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
+
+location /api {
+  limit_req zone=api burst=50 nodelay;
+  proxy_pass http://localhost:4000;
+}
+```
+
+### Slug Input Validation in NestJS
+
+```typescript
+const SLUG_REGEX = /^[a-z0-9-]{3,30}$/;
+
+if (!SLUG_REGEX.test(slug)) {
+  throw new BadRequestException("Invalid store slug");
+}
+```
+
+### CORS Locked to `*.J-Store.com` on the API
+
+```typescript
+app.use(
+  cors({
+    origin: /^https:\/\/[a-z0-9-]+\.J-Store\.com$/,
+    credentials: true,
+  }),
+);
+```
+
+### Parameterized Queries — Never String Concatenation
+
+```typescript
+// ✅ Always
+const result = await db.query(
+  "SELECT templateUrl, config FROM stores WHERE slug = $1",
+  [slug],
+);
+
+// ❌ Never
+const query = `SELECT * FROM stores WHERE slug = '${slug}'`;
+```
+
+### UFW Firewall on VPS
+
+```bash
+ufw default deny incoming
+ufw allow 80
+ufw allow 443
+ufw allow 22
+ufw enable
+```
+
+## Good Practice — Fix Soon After Launch
+
+- `server_tokens off` in Nginx — hides version number
+- Security headers: `X-Frame-Options`, `X-Content-Type-Options`
+- Helmet middleware in NestJS
+- SSL on database connection: `?sslmode=require`
+- Least-privilege database user — `GRANT SELECT, INSERT, UPDATE` only
+- Non-root user for NestJS process
+- Automated security updates: `unattended-upgrades`
+- Dedicated deploy SSH key for GitHub Actions
+- Pin GitHub Actions to commit hashes, not version tags
+
+## Full Checklist
+
+See [Security Checklist](/security/checklist) for the complete list.

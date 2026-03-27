@@ -1,0 +1,70 @@
+---
+title: "Landing Page 1 — Optic Store"
+description: "Elegant luxury landing page template for optical stores"
+---
+
+## Overview
+
+A sophisticated landing page for optical stores. The design language borrows from high-end fashion — dark backgrounds, gold accents, generous whitespace, refined typography. Every element communicates precision and trust.
+
+**Style:** Elegant & Luxury  
+**Target:** Local businesses (optical stores, clinics, boutiques)  
+**Primary Font:** Cormorant Garamond (headings) + Inter (body)  
+**Theme Color:** Driven entirely by `config.primaryColor` — changing one value changes the entire template
+
+## Sections
+
+| Section | Component | Data Source |
+|---|---|---|
+| Navbar | `Navbar.tsx` | `storeName`, `logoUrl`, `primaryColor` |
+| Hero | `Hero.tsx` | `heroTitle`, `heroSubtitle`, `heroImage` |
+| About | `About.tsx` | `foundedYear`, `aboutTitle`, `aboutText`, `aboutImage` |
+| Services | `Services.tsx` | `services[]` |
+| Collection | `Collection.tsx` | `data.products[]` |
+| Why Choose Us | `WhyChooseUs.tsx` | `stats[]`, `features[]` |
+| Location | `Location.tsx` | `address`, `phone`, `email`, `mapsUrl`, `locationImage`, `openingHours` |
+| Contact Form | `Contact.tsx` | `storeName`, `email` |
+| Footer | `Footer.tsx` | `storeName`, `instagram`, `facebook`, `phone`, `email`, `address` |
+
+## File Structure
+
+```
+src/
+├── Template.tsx          ← federation entry point
+├── App.tsx               ← assembles all sections
+├── index.css             ← shadcn variables + Google Fonts + custom styles
+├── data/
+│   └── fakeResponse.ts   ← dev-only fake stores (vision, lumiere, regard)
+├── store/
+│   ├── templateStore.ts  ← Zustand store
+│   └── selectors.ts      ← focused selector hooks
+├── types/
+│   └── index.ts          ← TemplateConfig, TemplateData (local)
+├── sections/
+│   ├── Navbar.tsx
+│   ├── Hero.tsx
+│   ├── About.tsx
+│   ├── Services.tsx
+│   ├── Collection.tsx
+│   ├── WhyChooseUs.tsx
+│   ├── Location.tsx
+│   ├── Contact.tsx
+│   └── Footer.tsx
+└── components/
+    └── ui/               ← shadcn components
+```
+
+## Three Test Stores
+
+| Slug | Store Name | Primary Color |
+|---|---|---|
+| `vision` | Vision Optique | `#C9A84C` Gold |
+| `lumiere` | Lumière Optics | `#7EB8D4` Blue |
+| `regard` | Regard Opticien | `#C17B74` Rose |
+
+Test via:
+```
+http://localhost:5001/?store=vision
+http://localhost:5001/?store=lumiere
+http://localhost:5001/?store=regard
+```

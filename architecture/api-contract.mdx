@@ -1,0 +1,75 @@
+---
+title: "API Contract"
+description: "What the Dynamic Front-end needs from the J-Store Backend"
+---
+
+## The Single Query That Drives Everything
+
+The Dynamic Front-end makes one API call on every page load:
+
+```
+GET /api/stores/:slug
+```
+
+**Example:**
+
+```
+GET /api/stores/ahmed
+```
+
+## What the J-Store Backend Must Return
+
+```json
+{
+  "templateUrl": "https://api.J-Store.com/templates/ecommerce/remoteEntry.js",
+  "config": {
+    "storeName": "Ahmed Electronics",
+    "primaryColor": "#c9a84c"
+  },
+  "data": {
+    "products": [...]
+  }
+}
+```
+
+| Field         | Type     | Description                                                                                       |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `templateUrl` | `string` | Full URL to the template's `remoteEntry.js`. The host uses this to dynamically load the template. |
+| `config`      | `object` | Store display configuration. Shape varies per template.                                           |
+| `data`        | `object` | Store content (products, categories, etc.). Shape varies per template.                            |
+
+<Info>
+  The Dynamic Front-end passes `config` and `data` directly as props to the
+  template — no transformation. The frontend does not care about the database
+  schema, only the shape of this response.
+</Info>
+
+## What the J-Store Backend Asks the Central Backend
+
+```
+GET /stores/:slug
+```
+
+The J-Store Backend receives the slug, calls the Central Backend, gets the store record back, and packages it into the response above.
+
+## Template API Calls — Orders
+
+Templates have one type of outbound API call — sending an order placed by a customer:
+
+```
+POST /api/stores/:slug/orders
+```
+
+This goes through the J-Store Backend, never to the Central Backend directly.
+
+## Edge Cases
+
+```
+Store not found      →  J-Store Backend returns 404
+                         Dynamic Front-end renders "store not found"
+
+templateUrl invalid  →  Dynamic Front-end renders error state
+
+Central Backend down →  J-Store Backend returns 503
+                         Dynamic Front-end renders error state
+```

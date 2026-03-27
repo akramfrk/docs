@@ -1,0 +1,64 @@
+---
+title: "Architecture Overview"
+description: "High-level view of the entire J-Store system"
+---
+
+## The Full Picture
+
+```
+Customer visits optilens.J-Store.com
+        ↓
+Dynamic Front-end (React — runs in browser)
+        ↓  GET /api/stores/optilens
+J-Store Backend (J-Store VPS)
+        ↓  GET /stores/optilens
+Central Backend (ERP VPS — Team 1)
+        ↓  reads DB
+        ↓  returns { templateUrl, config, data }
+J-Store Backend packages and returns to host
+        ↓
+Dynamic Front-end loads template from templateUrl
+Dynamic Front-end passes config + data as props
+        ↓
+Template renders the store
+Customer places order → POST /api/stores/optilens/orders → NestJS → Central Backend
+```
+
+## Naming Conventions
+
+| Name                  | Description                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Dynamic Front-end** | The host React app that runs in the browser, reads the subdomain slug, loads templates dynamically        |
+| **J-Store Backend**   | Our backend — built with NestJS, lives on the J-Store VPS, forwards requests to the Central Backend       |
+| **Central Backend**   | The separate backend owned by Team 1 — holds the database, store records, products, and all business data |
+| **Template**          | A separately built React application exposed via Module Federation — pure UI, receives all data as props  |
+
+## Tech Stack
+
+<Columns cols={2}>
+  <Card title="Dynamic Front-end" icon="react">
+    React 19, Vite, TypeScript, Tailwind CSS, Zustand, React Query, Module
+    Federation
+  </Card>
+  <Card title="J-Store Backend" icon="node">
+    NestJS, TypeScript — bridge between Dynamic Front-end and Central Backend
+  </Card>
+  <Card title="Templates" icon="palette">
+    React 19, Vite, TypeScript, Tailwind CSS, Zustand, shadcn/ui, Module
+    Federation
+  </Card>
+  <Card title="Infrastructure" icon="server">
+    Ubuntu VPS, Nginx, GitHub Actions, npm workspaces monorepo
+  </Card>
+</Columns>
+
+## Repository Structure
+
+```
+store-front/                    ← Dynamic Front-end (host)
+store-templates/                ← Monorepo containing all templates
+  ├── packages/shared/          ← Shared types and utilities
+  ├── landing-pages/
+  │   └── template1/            ← Optic store landing page
+  └── ecommerce/                ← (future)
+```

@@ -1,0 +1,66 @@
+---
+title: "Dynamic Front-end Overview"
+description: "What the host does and how it is structured"
+---
+
+## What the Host Does
+
+The Dynamic Front-end has exactly one job: given a subdomain slug, load the right template with the right config and data.
+
+```
+ahmed.J-Store.com
+        ↓
+Read slug "ahmed" from window.location.hostname
+        ↓
+Call GET /api/stores/ahmed
+        ↓
+Receive { templateUrl, config, data }
+        ↓
+Set document.title = config.storeName
+        ↓
+Dynamically load template from templateUrl
+        ↓
+Pass config + data as props
+        ↓
+Template renders Ahmed's store
+```
+
+## What the Host Does NOT Do
+
+- Does not know the shape of `config` or `data` — passes them as opaque blobs
+- Does not render any store UI itself — delegates entirely to the template
+- Does not manage products, orders, or any business data
+- Does not have any per-store components
+
+## File Structure
+
+```
+store-front/src/
+├── main.tsx              ← shared scope setup + QueryClientProvider
+├── App.tsx               ← slug resolution + template loading
+├── index.css
+├── types/
+│   ├── index.ts          ← StoreInfo, TemplateResult
+│   └── globals.d.ts      ← __federation_shared__, __webpack_share_scopes__
+├── hooks/
+│   ├── useTemplate.ts    ← React Query hook wrapping loadRemoteTemplate
+│   └── usePageTitle.ts   ← sets document.title from config.storeName
+├── utils/
+│   └── LoadTemplate.ts   ← the core dynamic import utility
+└── data/
+    └── fakeResponse.ts   ← dev-only fake stores (replaced by real API call)
+```
+
+## The Host's Type Contract
+
+The host treats `config` and `data` as completely opaque:
+
+```typescript
+export interface StoreInfo {
+  remoteUrl: string;
+  config: Record<string, unknown>; // host does not know the shape
+  data: Record<string, unknown>; // host does not know the shape
+}
+```
+
+The template receives them and casts them to the correct typed interfaces internally. This is the correct separation — the host is agnostic about template internals.

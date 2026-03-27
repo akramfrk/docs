@@ -1,0 +1,146 @@
+---
+title: "GitHub Actions"
+description: "Automated deployment pipeline for templates, host, and backend"
+---
+
+## Philosophy
+
+A developer never manually SSHes into a server to copy files. They push code. GitHub Actions handles everything after that. Each template, the host, and the backend each have their own workflow triggered only when their files change.
+
+## Template Deployment Workflow
+
+```yaml
+# .github/workflows/deploy-landing-page-1.yml
+name: Deploy Landing Page 1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'landing-pages/template1/**'
+      - 'packages/shared/**'        # also trigger if shared types change
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build
+        run: |
+          cd landing-pages/template1
+          npm run build
+
+      - name: Deploy to VPS 1
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host:     ${{ secrets.VPS1_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key:      ${{ secrets.VPS_SSH_KEY }}
+          source:   landing-pages/template1/dist/
+          target:   /j-store/public/templates/landing-page/template1/
+
+      - name: Deploy to VPS 2
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host:     ${{ secrets.VPS2_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key:      ${{ secrets.VPS_SSH_KEY }}
+          source:   landing-pages/template1/dist/
+          target:   /j-store/public/templates/landing-page/template1/
+```
+
+## Host Deployment Workflow
+
+```yaml
+# .github/workflows/deploy-host.yml
+name: Deploy Host
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 22
+
+      - name: Install and build
+        run: |
+          npm install
+          npm run build
+
+      - name: Deploy to VPS 1
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host:     ${{ secrets.VPS1_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key:      ${{ secrets.VPS_SSH_KEY }}
+          source:   dist/
+          target:   /j-store/host/
+
+      - name: Deploy to VPS 2
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host:     ${{ secrets.VPS2_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key:      ${{ secrets.VPS_SSH_KEY }}
+          source:   dist/
+          target:   /j-store/host/
+```
+
+## Path-Based Triggers
+
+The `paths` filter is critical. Without it, every push to `main` triggers every workflow — even when only one template changed.
+
+```yaml
+paths:
+  - 'landing-pages/template1/**'   # only this template
+  - 'packages/shared/**'           # or shared types
+```
+
+Editing `template2` never triggers a rebuild of `template1`. CI time scales linearly with actual changes, not with the number of templates.
+
+## Security — Dedicated Deploy Key
+
+<Warning>
+  Never store your personal SSH key in GitHub Secrets. Generate a dedicated deploy key with restricted permissions.
+</Warning>
+
+```bash
+# Generate deploy key
+ssh-keygen -t ed25519 -C "github-actions-deploy" -f ~/.ssh/deploy_key
+
+# Add public key to VPS (restricted to scp only — no shell)
+echo 'command="scp -r",no-pty,no-agent-forwarding ssh-ed25519 AAAA...' >> ~/.ssh/authorized_keys
+```
+
+Store only the private key in GitHub Secrets as `VPS_SSH_KEY`.
+
+## Pin Actions to Commit Hashes
+
+```yaml
+# ❌ Tag can be moved to malicious commit
+uses: appleboy/scp-action@v0.1.4
+
+# ✅ Commit hash is immutable
+uses: appleboy/scp-action@1d5a7f02dde34e21f4e57a5d0b8d2f3c9a8b1e7f
+```

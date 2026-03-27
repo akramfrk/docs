@@ -1,0 +1,122 @@
+---
+title: "Sections Reference"
+description: "All 9 sections of the optic store landing page template"
+---
+
+## Section Map
+
+```
+Page top
+  ↓  Navbar          fixed, transparent → solid on scroll
+  ↓  Hero            full viewport, background image, CTA
+  ↓  About           light background, store story
+  ↓  Services        dark background, 3-card grid
+  ↓  Collection      dark background, asymmetric product grid
+  ↓  WhyChooseUs     light background, stats strip + features
+  ↓  Location        dark card, store address + hours + map link
+  ↓  Contact         light background, appointment booking form
+  ↓  Footer          deepest dark, nav + contact + social
+Page bottom
+```
+
+## Navbar
+
+**File:** `src/sections/Navbar.tsx`  
+**Selectors:** `useStoreName`, `useLogoUrl`, `usePrimaryColor`
+
+- Fixed position, `z-50`, full width
+- Transparent on load → `#0A0A0A` background + bottom border on scroll (scroll listener via `useEffect`)
+- Desktop: logo left, nav links center (Collection, Services, About, Contact), smooth scroll on click
+- Mobile: logo left, hamburger right → shadcn `Sheet` full-screen overlay with large serif links
+
+## Hero
+
+**File:** `src/sections/Hero.tsx`  
+**Selectors:** `useHero`, `usePrimaryColor`
+
+- `height: 100vh`, full-bleed background image from `hero.image`
+- Overlay: `linear-gradient(to right, rgba(0,0,0,0.82) 50%, rgba(0,0,0,0.35) 100%)`
+- Content left-aligned: eyebrow → heading (Cormorant 88px) → gold divider line → subtitle → CTA button
+- CTA: outlined gold button, `transparent` bg → gold bg on hover, `border-radius: 0` (sharp — luxury aesthetic)
+- Scroll indicator: animated gold line at bottom center
+
+## About
+
+**File:** `src/sections/About.tsx`  
+**Selectors:** `useAbout`, `usePrimaryColor`  
+**Background:** `#F8F5F0` (warm light)
+
+- 2-column layout: text left, image right
+- Left: eyebrow with gold line → heading → divider → body text → "Our Story →" link
+- Right: `aspectRatio: 4/5` image, decorative oversized number in background (`yearsActive+`)
+- Decorative number: `fontSize: 140px`, `color: primaryColor`, `opacity: 0.1`
+
+## Services
+
+**File:** `src/sections/Services.tsx`  
+**Selectors:** `useServices`, `usePrimaryColor`  
+**Background:** `#0A0A0A`
+
+- Section header: centered eyebrow → gold line → Cormorant heading
+- Grid: `grid-cols-3`, separated by `1px` dark dividers (`gap-px`, `backgroundColor: #2A2A2A`)
+- Each card: `backgroundColor: #141414`, icon → gold line → title → description
+- Hover: `box-shadow: 0 0 40px rgba(201,168,76,0.12)` gold glow
+
+## Collection
+
+**File:** `src/sections/Collection.tsx`  
+**Selectors:** `useProducts`, `usePrimaryColor`  
+**Imports:** `isDiscountActive`, `calculateDiscountedPrice`, `formatPrice` from `@store-templates/shared`  
+**Background:** `#0A0A0A`
+
+- Desktop: asymmetric 2-column grid — 1 large featured card (50%) + 2×2 small cards (50%)
+- All cards: full-bleed image, dark gradient overlay, content at bottom
+- Discount badge: `primaryColor` background, sharp corners, positioned `top-4 left-4`
+- Price display: shows discounted price + strikethrough original when `isDiscountActive(deadline)`
+- Mobile: horizontal scroll with `snap-x snap-mandatory`, `.hide-scrollbar` class, "drag to explore →" hint
+
+## WhyChooseUs
+
+**File:** `src/sections/WhyChooseUs.tsx`  
+**Selectors:** `useStats`, `useFeatures`, `usePrimaryColor`  
+**Background:** `#F8F5F0`
+
+- Stats strip: full-width white box with `1px` dividers between stats
+- Each stat: `primaryColor` Cormorant number (52px) + uppercase label
+- Features: 2-column grid, `◈` gold symbol + title + description
+
+## Location
+
+**File:** `src/sections/Location.tsx`  
+**Selectors:** `useLocation`, `usePrimaryColor`
+
+- 2-column layout: image left (full height, object-cover), info right
+- Right column: `backgroundColor: #141414`
+- Info rows: icon (`primaryColor`) + label (uppercase, `primaryColor`) + value (`#F0EDE8`)
+- Opening hours: `whitespace-pre-line` to render the weekdays/sunday as two lines
+- "Get Directions" link: `<a>` tag linking to `config.mapsUrl`, gold underline style
+
+## Contact
+
+**File:** `src/sections/Contact.tsx`  
+**Selectors:** `useStoreName`, `usePrimaryColor`  
+**Background:** `#F8F5F0`
+
+- Max-width `720px`, centered
+- Form fields: underline-style (no border box, only `border-bottom`)
+- Focus: `borderBottomColor` transitions to `primaryColor` on `onFocus`
+- Submit: filled gold button, `filter: brightness(0.85)` on hover
+- Success state: replaces form with "✦ Message Sent" + serif confirmation text
+- `TODO:` wire `handleSubmit` to `POST /api/stores/:slug/orders` when backend is ready
+
+## Footer
+
+**File:** `src/sections/Footer.tsx`  
+**Selectors:** `useStoreName`, `usePrimaryColor`, `useSocial`, `useLocation`  
+**Background:** `#050505`
+
+- 3-column layout: Brand (45%), Navigation (25%), Contact (30%)
+- Brand: `✦` gold symbol + store name + tagline
+- Navigation: links scroll to sections on click
+- Bottom bar: `Separator` + copyright + "Powered by J-Store" + Instagram/Facebook icons
+- Social icons: hidden when `social.instagram` or `social.facebook` is empty string

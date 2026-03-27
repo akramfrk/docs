@@ -1,0 +1,76 @@
+---
+title: "Two-Backend Design"
+description: "Why two separate backends exist and how they communicate"
+---
+
+## Why Two Backends?
+
+<Columns cols={2}>
+  <Card title="Central Backend (Team 1)" icon="database">
+    Owns the database. Built and managed by Team 1. Handles store registration,
+    product management, orders, and all business logic. Lives on its own VPS.
+  </Card>
+  <Card title="J-Store Backend (Team 2)" icon="server">
+    Our backend. Lives on the J-Store VPS. Does not own any data — it is a
+    bridge between the Dynamic Front-end and the Central Backend.
+  </Card>
+</Columns>
+
+This separation is justified by three facts:
+
+**1. Two different VPS servers.** The Central Backend is physically on a different server. The J-Store Backend cannot read its database directly — it must go through an API call regardless.
+
+**2. Two different teams.** Team 1 owns the data. Team 2 owns the rendering layer. Neither team touches the other's code. The J-Store Backend is Team 2's contract boundary with Team 1.
+
+**3. The store is registered by the ERP, not by us.** By the time our system gets involved, the store already exists in Team 1's database. We just ask for its data and render it.
+
+## The Call Chain
+
+```
+Customer visits ahmed.J-Store.com
+        ↓
+Dynamic Front-end calls:
+  GET /api/stores/ahmed
+        ↓
+J-Store Backend receives slug "ahmed"
+J-Store Backend calls:
+  GET {CENTRAL_BACKEND_URL}/stores/ahmed
+        ↓
+Central Backend reads DB:
+  stores table   → templateUrl + config
+  products table → ahmed's products
+        ↓
+J-Store Backend packages response:
+  {
+    templateUrl: "https://api.J-Store.com/templates/ecommerce/remoteEntry.js",
+    config: { storeName, primaryColor, ... },
+    data:   { products: [...] }
+  }
+        ↓
+Dynamic Front-end receives it
+Loads template → passes config + data as props
+Template renders
+```
+
+## Why Templates Route Orders Through NestJS
+
+When a customer places an order, the template calls the J-Store Backend — not the Central Backend directly.
+
+```
+Template → POST /api/stores/:slug/orders → J-Store Backend → Central Backend
+```
+
+**Reasons:**
+
+- The Central Backend URL is never exposed to the browser — invisible to the public internet
+- If the Central Backend changes its API, only the J-Store Backend needs to update — templates never change
+- Authentication and request signing happen in one place
+
+<Info>
+  Order routing is the **current scope** for template API calls. More
+  interactions may be added in the future.
+</Info>
+
+## What the J-Store Backend Is NOT
+
+The J-Store Backend does not own any database tables, does not validate template config schemas, does not know the shape of `config` or `data` — it passes them through as opaque blobs. It is intentionally thin.

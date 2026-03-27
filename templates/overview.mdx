@@ -1,0 +1,84 @@
+---
+title: "Template System Overview"
+description: "How templates are built, structured, and served"
+---
+
+## What Is a Template?
+
+A template is a separately built React application that exposes a single component via Module Federation. The host loads it at runtime, passes `config` and `data` as props, and the template renders the complete store UI.
+
+```
+Template IS:
+  ✅ A JavaScript bundle served as static files
+  ✅ A pure rendering component — receives everything, fetches nothing on load
+  ✅ Independently built and deployed
+  ✅ Can make API calls (POST orders) through the J-Store Backend
+
+Template IS NOT:
+  ❌ A running server process
+  ❌ A database owner
+  ❌ Aware of which store it is rendering (it just reads props)
+```
+
+## Template Lifecycle
+
+```
+1. Developer builds the template → npm run build
+2. GitHub Actions deploys dist/ to /j-store/public/templates/{type}/{name}/
+3. Nginx serves remoteEntry.js as a static file
+4. Customer visits a store → host loads remoteEntry.js via dynamic import()
+5. Template executes in the customer's browser
+6. Template reads config + data from Zustand store
+7. Template renders the complete store UI
+```
+
+## Data Flow Inside a Template
+
+```
+Host passes { config, data } as props to Template.tsx
+        ↓
+Template.tsx → useEffect → Zustand store
+        ↓
+All section components read from store via selectors
+        ↓
+Zero prop drilling — each component reads only what it needs
+```
+
+## Template Naming Convention
+
+| Type           | `package.json` name | `vite.config.ts` federation name |
+| -------------- | ------------------- | -------------------------------- |
+| Landing Page 1 | `"landing-page-1"`  | `"landing_page_1"`               |
+| Landing Page 2 | `"landing-page-2"`  | `"landing_page_2"`               |
+| E-commerce 1   | `"ecommerce-1"`     | `"ecommerce_1"`                  |
+| Restaurant 1   | `"restaurant-1"`    | `"restaurant_1"`                 |
+
+`package.json` uses hyphens (npm convention). Federation name uses underscores (JavaScript identifier convention).
+
+## Exposed Component — Always the Same
+
+Every template exposes exactly one component under the same key:
+
+```typescript
+// vite.config.ts
+federation({
+  exposes: {
+    "./Template": "./src/Template.tsx", // always this key
+  },
+});
+```
+
+The host always calls `container.get('./Template')`. It does not need to know which template type it is loading.
+
+## What Each Package Category Means
+
+```
+dependencies (runtime — runs in browser):
+  react, react-dom, zustand
+  → must be listed but NOT duplicated — host shares these via federation
+
+devDependencies (build-time — dies after npm run build):
+  vite, @module-federation/vite, tailwindcss, typescript
+  → must be installed in each template independently
+  → cannot be shared via federation — nothing to share at runtime
+```

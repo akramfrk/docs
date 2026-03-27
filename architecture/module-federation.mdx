@@ -1,0 +1,110 @@
+---
+title: "Module Federation"
+description: "How the host dynamically loads templates at runtime"
+---
+
+## What Is Module Federation?
+
+Module Federation allows a JavaScript application to dynamically load code from another separately built and deployed application at runtime. Both run in the same browser tab, sharing the same JavaScript engine and memory.
+
+| Role | Description |
+|---|---|
+| **Host** | The Dynamic Front-end. Loads remote modules dynamically at runtime. |
+| **Remote** | A template. Separately built, exposes a `./Template` component for the host to consume. |
+
+## Why Singletons Matter
+
+React uses closures internally to maintain state and context. If the host and a template each bundle their own copy of React, they have two different instances in memory. A `createContext()` call in the host creates a context at memory address A. The template's `useContext()` looks at memory address B — they never connect.
+
+**Every package that uses React Context internally must be shared as a singleton.**
+
+```typescript
+// Always shared — these use React Context internally
+react
+react-dom
+react/jsx-runtime
+@tanstack/react-query
+zustand
+```
+
+## Shared Scope Setup
+
+Set this in `main.tsx` **before** `ReactDOM.createRoot` — it must exist before any component renders.
+
+```typescript
+import reactPkg      from 'react/package.json';
+import reactDomPkg   from 'react-dom/package.json';
+import reactQueryPkg from '@tanstack/react-query/package.json';
+
+globalThis.__federation_shared__ = {
+  default: {
+    'react': {
+      [reactPkg.version]: {
+        get: () => Promise.resolve(() => React), loaded: true, from: 'host',
+      }
+    },
+    'react-dom': {
+      [reactDomPkg.version]: {
+        get: () => Promise.resolve(() => ReactDOM), loaded: true, from: 'host',
+      }
+    },
+    'react/jsx-runtime': {
+      [reactPkg.version]: {
+        get: () => Promise.resolve(() => ReactJSXRuntime), loaded: true, from: 'host',
+      }
+    },
+    '@tanstack/react-query': {
+      [reactQueryPkg.version]: {
+        get: () => Promise.resolve(() => ReactQuery), loaded: true, from: 'host',
+      }
+    },
+  }
+};
+```
+
+<Info>
+  Version strings are read dynamically from each package's own `package.json` — never hardcoded. This ensures the shared scope always matches the installed version after `npm update`.
+</Info>
+
+## Package Categories
+
+```
+Runtime → runs in browser → share via federation:
+  react, react-dom, @tanstack/react-query, @module-federation/runtime
+
+Build-time → dies after npm run build → install in both, never share:
+  vite, @module-federation/vite, tailwindcss, typescript, babel-plugin-react-compiler
+```
+
+## Known Issues
+
+<AccordionGroup>
+  <Accordion title="fs-extra named export crash">
+    **Error:** `SyntaxError: The requested module 'fs-extra' does not provide an export named 'existsSync'`
+
+    **Cause:** `@module-federation/dts-plugin` depends on an old version of `fs-extra` that does not export named ESM exports.
+
+    **Fix:** Add to `package.json`:
+    ```json
+    "overrides": {
+      "fs-extra": "^11.3.4"
+    }
+    ```
+    Then `rm -rf node_modules && npm install`.
+  </Accordion>
+  <Accordion title="remoteEntry.js returns HTML instead of JavaScript">
+    **Cause:** `@module-federation/vite` in dev mode does not write `remoteEntry.js` to disk — it serves a virtual module system. The host's dynamic `import()` gets the Vite dev server's HTML fallback.
+
+    **Fix:** Use build watch mode for the template during integration testing:
+    ```bash
+    # Terminal 1
+    npm run build -- --watch
+
+    # Terminal 2
+    npx serve dist -l 5174 --cors
+    ```
+  </Accordion>
+  <Accordion title="dts: false — why it's set permanently">
+    The `dts` option generates TypeScript declaration files for exposed components. Templates are loaded at runtime via URL — TypeScript cannot type-check dynamic imports anyway. Setting `dts: false` removes the dependency on `@module-federation/dts-plugin` at runtime and eliminates the `fs-extra` crash vector entirely.
+  </Accordion>
+</AccordionGroup>

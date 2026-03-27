@@ -1,0 +1,72 @@
+---
+title: "J-Store Documentation"
+description: "Technical documentation for the J-Store auto-websites platform"
+---
+
+## What is J-Store?
+
+J-Store is a SaaS platform that allows store owners to create and manage their online presence. A store owner registers through the central ERP system, chooses a template, fills in their store configuration, and their store is live automatically — no code required.
+
+The platform is split into two independent systems built by two separate teams.
+
+<Columns cols={2}>
+  <Card title="Central System (ERP)" icon="database">
+    Owned by Team 1. Handles store registration, template selection, config
+    forms, product management, and order tracking. Has its own backend and
+    database.
+  </Card>
+  <Card title="Auto-websites (J-Store)" icon="globe">
+    Owned by Team 2 (this documentation). Handles rendering the store owner's
+    online store dynamically using Module Federation templates.
+  </Card>
+</Columns>
+
+## How It Works
+
+<Steps>
+  <Step title="Store owner registers on ERP">
+    The store owner creates an account, chooses a template, fills in their
+    config (store name, colors, services, etc.) and their products. This is
+    saved to the central database.
+  </Step>
+  <Step title="Customer visits the store URL">
+    A customer visits `optilens.J-Store.com`. The host React app reads the
+    subdomain slug `optilens`.
+  </Step>
+  <Step title="J-Store Backend resolves the store">
+    The host calls `GET /api/stores/optilens`. The J-Store Backend forwards the
+    request to the Central Backend, receives `templateUrl + config + data`, and
+    returns it to the host.
+  </Step>
+  <Step title="Template loads and renders">
+    The host dynamically loads the template bundle from `templateUrl` using
+    Module Federation. It passes `config` and `data` as props. The template
+    renders the complete store.
+  </Step>
+</Steps>
+
+## Key Concepts
+
+<Columns cols={2}>
+  <Card
+    title="Module Federation"
+    icon="puzzle-piece"
+    href="/architecture/module-federation"
+  >
+    How the host dynamically loads template bundles at runtime without
+    rebuilding.
+  </Card>
+  <Card
+    title="Two-Backend Design"
+    icon="server"
+    href="/architecture/two-backend-design"
+  >
+    Why two separate backends exist and how they communicate.
+  </Card>
+  <Card title="Template System" icon="layer-group" href="/templates/overview">
+    How templates are built, configured, and served as static files.
+  </Card>
+  <Card title="Security" icon="shield" href="/security/overview">
+    Critical security considerations before going to production.
+  </Card>
+</Columns>

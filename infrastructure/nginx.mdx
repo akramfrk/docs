@@ -1,0 +1,78 @@
+---
+title: "Nginx Configuration"
+description: "How Nginx routes requests in production"
+---
+
+## What Nginx Does
+
+Nginx is the only process exposed to the internet. It owns ports 80 and 443. Every request goes through it first.
+
+```
+Internet (port 80/443)
+        ↓
+      NGINX
+        ├── *.J-Store.com      → serves host/dist/ from disk
+        ├── /api/*              → forwards to J-Store Backend :4000
+        └── /templates/*        → serves public/templates/ from disk (CORS headers)
+```
+
+## Why Templates Are Served Directly by Nginx
+
+Nginx reads the template `.js` files from disk and sends them to the browser. No Node.js process is involved. This is the fastest thing a server can do — equivalent to serving an image file. After the template is downloaded, it runs entirely in the customer's browser. The server sees no further traffic from that customer.
+
+## The Full Request Lifecycle
+
+```
+Customer visits ahmed.J-Store.com
+        ↓  3 HTTP requests  ↓
+
+1. GET /api/stores/ahmed           → Nginx → J-Store Backend → Central Backend
+2. GET /templates/landing-page/    → Nginx reads from disk → sends to browser
+      template1/remoteEntry.js
+3. GET /templates/landing-page/    → Nginx reads from disk → sends to browser
+      template1/assets/Template.js
+
+Then silence. Customer interacts with the store entirely in their browser.
+```
+
+## Nginx Config Blocks
+
+```nginx
+# Serve the host React app
+server {
+  listen 80;
+  server_name *.J-Store.com;
+
+  root /j-store/host/dist;
+
+  # React Router — serve index.html for all routes
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}
+
+# API and templates
+server {
+  listen 80;
+  server_name api.J-Store.com;
+
+  # Forward API calls to J-Store Backend
+  location /api {
+    limit_req zone=api burst=50 nodelay;
+    proxy_pass http://localhost:4000;
+  }
+
+  # Serve template files directly with CORS headers
+  location /templates {
+    root /j-store/public;
+    add_header Access-Control-Allow-Origin *;
+    add_header Cross-Origin-Resource-Policy cross-origin;
+  }
+}
+```
+
+## Why CORS Headers Are Required on Templates
+
+The host lives on `J-Store.com`. Template files are served from `api.J-Store.com`. Different subdomains count as different origins in the browser's security model. Without these headers the browser blocks the template file with a CORS error.
+
+The `*` wildcard is intentional and correct for template files — they are public static files that any subdomain (any store) must be able to load.

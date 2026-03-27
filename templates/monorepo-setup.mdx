@@ -1,0 +1,150 @@
+---
+title: "Monorepo Setup"
+description: "How the store-templates monorepo is structured and configured"
+---
+
+## Structure
+
+```
+store-templates/
+├── .github/
+│   └── workflows/
+│       └── deploy-landing-page-1.yml
+├── packages/
+│   └── shared/
+│       ├── package.json          "name": "@store-templates/shared"
+│       └── src/
+│           └── index.ts          Product, Discount, shared utilities
+├── landing-pages/
+│   └── template1/                "name": "landing-page-1"
+├── ecommerce/                    (future)
+├── restaurant/                   (future)
+├── package.json                  workspaces root
+└── .gitignore
+```
+
+## Root `package.json`
+
+```json
+{
+  "name": "store-templates",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": [
+    "packages/*",
+    "landing-pages/*",
+    "ecommerce/*",
+    "restaurant/*"
+  ],
+  "overrides": {
+    "fs-extra": "^11.3.4"
+  }
+}
+```
+
+<Warning>
+  The `overrides` block **must be in the root `package.json`**. npm workspaces
+  only respects overrides at the root level — overrides in individual workspace
+  packages are ignored for nested dependencies.
+</Warning>
+
+## Shared Package
+
+Only truly shared types live in `packages/shared`:
+
+```typescript
+// packages/shared/src/index.ts
+
+export interface Discount {
+  value: number; // 20 means 20%
+  deadline: string; // "YYYY-MM-DD"
+}
+
+export interface Product {
+  id: number;
+  name: string;
+  price: number;
+  image: string;
+  category: string;
+  description: string;
+  discount: Discount | null;
+}
+
+export function formatPrice(price: number, currency: string): string {
+  return `${price.toLocaleString()} ${currency}`;
+}
+
+export function calculateDiscountedPrice(
+  price: number,
+  discount: Discount,
+): number {
+  return price * (1 - discount.value / 100);
+}
+
+export function isDiscountActive(deadline: string): boolean {
+  return new Date(deadline) > new Date();
+}
+```
+
+**The rule:** "Will every future template need this type or utility?" If yes → shared. If no → stays local in that template's `src/types/`.
+
+## Resolving the Shared Package
+
+Each template needs two things to resolve `@store-templates/shared`:
+
+**1. `tsconfig.app.json` paths:**
+
+```json
+{
+  "compilerOptions": {
+    "paths": {
+      "@store-templates/shared": ["../../packages/shared/src/index.ts"]
+    }
+  }
+}
+```
+
+**2. `vite.config.ts` alias:**
+
+```typescript
+resolve: {
+  alias: {
+    '@store-templates/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
+  },
+},
+```
+
+## Adding a New Template
+
+```bash
+# Copy template1 as a starting point
+cp -r landing-pages/template1 landing-pages/template2
+
+# Update in template2:
+# 1. package.json → "name": "landing-page-2"
+# 2. vite.config.ts → name: 'landing_page_2', outDir for template2
+
+# Add workflow
+cp .github/workflows/deploy-landing-page-1.yml \
+   .github/workflows/deploy-landing-page-2.yml
+# Update paths trigger and deploy target
+
+# Install from root
+cd ~/Work/J-Store/store-templates
+npm install
+```
+
+## GitHub Actions — Path-Based Triggers
+
+Each template has its own workflow triggered only when its files change:
+
+```yaml
+on:
+  push:
+    branches: [main]
+    paths:
+      - "landing-pages/template1/**"
+      - "packages/shared/**" # also trigger when shared types change
+```
+
+Editing `template2` never triggers a rebuild of `template1`.

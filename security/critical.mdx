@@ -1,0 +1,94 @@
+---
+title: "Critical Security"
+description: "Must be fixed before any real user is on the platform"
+---
+
+<Warning>
+  Every item on this page must be resolved before production. These are not
+  optional improvements — they are blockers.
+</Warning>
+
+## 1. Template URL Whitelist
+
+**The risk:** The host executes whatever JavaScript is at `store.templateUrl`. If an attacker modifies `templateUrl` in the database, every customer who visits that store executes the attacker's code. This is a supply chain attack — the attacker's JavaScript runs with full access to the DOM, cookies, and localStorage.
+
+**The fix:**
+
+```typescript
+// src/utils/LoadTemplate.ts
+const ALLOWED_ORIGIN = "https://api.J-Store.com";
+
+export async function loadRemoteTemplate(
+  remoteUrl: string,
+): Promise<ComponentType> {
+  if (!remoteUrl.startsWith(ALLOWED_ORIGIN)) {
+    throw new Error(
+      `Blocked: template URL not from trusted origin → ${remoteUrl}`,
+    );
+  }
+  // ... rest of function
+}
+```
+
+Remove `localhost` from allowed origins before deploying to production.
+
+## 2. HTTPS — Encrypt All Traffic
+
+**The risk:** Without SSL, requests travel as plain text. An attacker who intercepts the API response can modify `templateUrl` before it reaches the browser — bypassing the URL whitelist in item 1 entirely. HTTPS is the prerequisite for the whitelist to be effective.
+
+**The fix:**
+
+```bash
+sudo apt install certbot python3-certbot-nginx
+sudo certbot --nginx -d J-Store.com -d api.J-Store.com -d *.J-Store.com
+```
+
+Certbot handles certificate renewal automatically every 90 days.
+
+Force HTTP to HTTPS redirect:
+
+```nginx
+server {
+  listen 80;
+  server_name *.J-Store.com api.J-Store.com;
+  return 301 https://$host$request_uri;
+}
+```
+
+## 3. Database Port Firewalled
+
+**The risk:** If the Database VPS has its port open to the internet, anyone can attempt to connect directly and brute-force credentials.
+
+**The fix:** On the Database VPS, allow connections only from the backend VPS IP:
+
+```bash
+ufw allow from <BACKEND_VPS_IP> to any port 5432
+ufw deny 5432
+ufw enable
+```
+
+The database becomes completely invisible to the internet.
+
+## 4. SSH Password Authentication Disabled
+
+**The risk:** Automated tools continuously scan the internet for SSH ports and try millions of common passwords 24/7. A weak password is eventually found.
+
+**The fix:**
+
+```bash
+# Edit /etc/ssh/sshd_config
+PasswordAuthentication no
+PubkeyAuthentication yes
+PermitRootLogin no
+
+# Restart SSH
+systemctl restart sshd
+```
+
+After this, only machines with the correct SSH private key can log in. Password brute-force is impossible.
+
+<Info>
+  Make absolutely sure your SSH public key is in `~/.ssh/authorized_keys` before
+  disabling password auth. Locking yourself out of a VPS with no console access
+  means reprovisioning the server.
+</Info>

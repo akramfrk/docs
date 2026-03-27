@@ -1,0 +1,121 @@
+---
+title: "Host Setup"
+description: "Setting up the Dynamic Front-end (store-front) project"
+---
+
+## Prerequisites
+
+- Node.js v22 LTS
+- npm v10+
+
+## Package Structure
+
+```json
+{
+  "dependencies": {
+    "@module-federation/runtime": "^2.1.0",
+    "@tanstack/react-query":      "^5.90.21",
+    "react":                      "^19.2.0",
+    "react-dom":                  "^19.2.0"
+  },
+  "devDependencies": {
+    "@module-federation/vite":     "1.12.3",
+    "@tailwindcss/vite":           "^4.2.1",
+    "@vitejs/plugin-react":        "^5.1.1",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "tailwindcss":                 "^4.2.1",
+    "typescript":                  "~5.9.3",
+    "vite":                        "^7.3.1"
+  },
+  "overrides": {
+    "fs-extra": "^11.3.4"
+  }
+}
+```
+
+<Warning>
+  `@module-federation/vite` must be pinned to exactly `1.12.3` — no caret. Running `npm audit fix` or `npm update` can bump it to `1.13.x` which pulls in `@module-federation/dts-plugin@2.2.0` and breaks the `fs-extra` named export resolution.
+</Warning>
+
+## `tsconfig.app.json`
+
+```json
+{
+  "compilerOptions": {
+    "target":                     "ES2022",
+    "lib":                        ["ES2022", "DOM", "DOM.Iterable"],
+    "module":                     "ESNext",
+    "types":                      ["vite/client"],
+    "moduleResolution":           "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax":       true,
+    "moduleDetection":            "force",
+    "noEmit":                     true,
+    "jsx":                        "react-jsx",
+    "strict":                     true,
+    "resolveJsonModule":          true,
+    "baseUrl":                    ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src"]
+}
+```
+
+## Global Type Declarations
+
+All global type declarations live in one single file:
+
+```typescript
+// src/types/globals.d.ts
+declare global {
+  var __federation_shared__: {
+    default: Record<string, Record<string, {
+      get:    () => Promise<() => unknown>;
+      loaded: boolean;
+      from:   string;
+    }>>;
+  } | undefined;
+
+  var __webpack_share_scopes__: {
+    default: Record<string, unknown>;
+  } | undefined;
+}
+
+export {};
+```
+
+<Warning>
+  Never add `declare global` blocks in `main.tsx` or `LoadTemplate.ts`. One file, one declaration. Multiple declarations with different types cause TypeScript error TS2403.
+</Warning>
+
+## Running in Development
+
+```bash
+cd store-front
+npm install
+npm run dev   # starts on :5001 (or whatever port vite picks)
+```
+
+## Testing With a Template
+
+```bash
+# Terminal 1 — build and watch the template
+cd store-templates/landing-pages/template1
+npm run build -- --watch
+
+# Terminal 2 — serve the template build
+npx serve dist -l 5174 --cors
+
+# Terminal 3 — run the host
+cd store-front
+npm run dev
+```
+
+Then visit:
+```
+http://localhost:5001/?store=vision
+http://localhost:5001/?store=lumiere
+http://localhost:5001/?store=regard
+```

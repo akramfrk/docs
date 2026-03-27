@@ -1,0 +1,90 @@
+---
+title: "System Overview"
+description: "Complete diagram of every component in the J-Store platform"
+---
+
+## Component Map
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        CUSTOMER'S BROWSER                       │
+│                                                                 │
+│   Dynamic Front-end (React)                                     │
+│     └── loads via Nginx from host/dist/                         │
+│     └── calls GET /api/stores/:slug                             │
+│     └── dynamically imports template bundle                     │
+│     └── passes config + data as props to template               │
+│                                                                 │
+│   Template (React — loaded via Module Federation)               │
+│     └── receives props → populates Zustand store                │
+│     └── sections read from store → renders UI                   │
+│     └── POST /api/stores/:slug/orders on customer order         │
+└────────────────────────────┬────────────────────────────────────┘
+                             │ HTTP
+                             ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                        J-Store VPS                             │
+│                                                                 │
+│   Nginx (port 80/443)                                           │
+│     ├── *.J-Store.com → serves host/dist/ from disk            │
+│     ├── /api/*         → proxy to J-Store Backend :4000          │
+│     └── /templates/*   → serves public/templates/ from disk     │
+│                                                                 │
+│   J-Store Backend (:4000)                                        │
+│     └── GET /api/stores/:slug                                   │
+│           → calls Central Backend                               │
+│           → returns { templateUrl, config, data }               │
+│     └── POST /api/stores/:slug/orders                           │
+│           → forwards to Central Backend                         │
+│                                                                 │
+│   /j-store/public/templates/                                    │
+│     └── landing-page/template1/remoteEntry.js                   │
+│     └── landing-page/template1/assets/...                       │
+└────────────────────────────┬────────────────────────────────────┘
+                             │ HTTP
+                             ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                        ERP VPS (TEAM 1)                         │
+│                                                                 │
+│   Central Backend                                               │
+│     └── GET /stores/:slug → reads DB → returns store data       │
+│     └── POST /orders → saves order, notifies ERP                │
+│                                                                 │
+│   Database                                                      │
+│     └── stores table (slug, templateUrl, config, data)          │
+│     └── products table                                          │
+│     └── orders table                                            │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## Request Count Per Page Load
+
+```
+1. GET *.J-Store.com              → Nginx serves index.html from disk
+2. GET /assets/host-bundle.js      → Nginx serves host JS from disk
+3. GET /api/stores/:slug           → Nginx → NestJS → Central Backend → DB
+4. GET /templates/.../remoteEntry  → Nginx serves template bundle from disk
+5. GET /templates/.../Template.js  → Nginx serves template chunk from disk
+
+Then silence. Customer interacts entirely in their browser.
+All clicks, navigation, state changes — zero server requests.
+Only exception: POST /api/stores/:slug/orders when placing an order.
+```
+
+## Team Ownership
+
+| Component         | Owner  | Repository                  |
+| ----------------- | ------ | --------------------------- |
+| Dynamic Front-end | Team 2 | `store-front`               |
+| J-Store Backend   | Team 2 | `store-front` (or separate) |
+| Templates         | Team 2 | `store-templates`           |
+| Central Backend   | Team 1 | ERP project                 |
+| Database          | Team 1 | ERP project                 |
+| Nginx config      | Team 2 | Deployed to J-Store VPS     |
+
+## Environments
+
+| Environment | Host URL         | Template URL                    | Backend URL           |
+| ----------- | ---------------- | ------------------------------- | --------------------- |
+| Development | `localhost:5001` | `localhost:5174`                | `localhost:4000`      |
+| Production  | `*.J-Store.com`  | `api.J-Store.com/templates/...` | `api.J-Store.com/api` |

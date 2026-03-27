@@ -1,0 +1,69 @@
+---
+title: "VPS Structure"
+description: "Directory layout on the J-Store VPS"
+---
+
+## The Rule — Source Code and Served Files Must Be Separate
+
+`/templates` contains source code — never served to the internet. `/public` is the only directory Nginx touches — no source code, no config files, no `node_modules`.
+
+## Directory Layout
+
+```
+/j-store/
+│
+├── /host/                         ← Dynamic Front-end
+│     └── /dist/                   ← Nginx serves this for *.J-Store.com
+│           ├── index.html
+│           └── assets/
+│
+├── /nestjs-backend/               ← J-Store Backend
+│     └── /src/                    ← source, never served
+│
+├── /templates/                    ← template SOURCE CODE (never served)
+│     └── /landing-page/
+│           └── /template1/
+│                 └── /src/
+│
+└── /public/                       ← THE ONLY DIRECTORY NGINX SERVES
+      └── /templates/
+            └── /landing-page/
+                  └── /template1/
+                        ├── remoteEntry.js      ← federation entry
+                        ├── assets/
+                        │     ├── Template-xxx.js
+                        │     └── index-xxx.js
+                        └── (no source, no node_modules)
+```
+
+## Nginx Sees Only Two Directories
+
+```nginx
+# Host app
+root /j-store/host/dist;
+
+# Templates
+location /templates {
+  root /j-store/public;
+}
+```
+
+Everything else — `/nestjs-backend/`, `/templates/` (source) — is invisible to Nginx and therefore invisible to the internet.
+
+## Why This Matters for Security
+
+If Nginx served from `/j-store/` directly, a misconfigured route could expose source code, environment variables, or `node_modules`. By restricting Nginx to only `host/dist` and `public/templates`, a misconfigured route returns 404 — there is nothing else to expose.
+
+## Adding a New Template Type
+
+```
+/public/templates/
+  ├── /landing-page/
+  │     └── /template1/
+  ├── /ecommerce/          ← new type
+  │     └── /template1/
+  └── /restaurant/         ← new type
+        └── /template1/
+```
+
+Each template type gets its own subdirectory. The Nginx `location /templates` block serves all of them with a single rule — no config change needed per new template.

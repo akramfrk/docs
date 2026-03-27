@@ -1,0 +1,113 @@
+---
+title: "Building & Serving Templates"
+description: "How to build templates for production and serve them during development"
+---
+
+## Vite Config — Key Settings
+
+```typescript
+// vite.config.ts
+federation({
+  name:     'landing_page_1',
+  filename: 'remoteEntry.js',    // critical — places file at dist root with no hash
+  exposes:  { './Template': './src/Template.tsx' },
+  shared:   {
+    'react':             { singleton: true },
+    'react-dom':         { singleton: true },
+    'react/jsx-runtime': { singleton: true },
+  },
+  dts: false,
+}),
+
+build: {
+  target:      'esnext',
+  outDir:      '../../../public/templates/landing-page/template1',
+  emptyOutDir: true,
+  rollupOptions: {
+    input:  {},             // no HTML entry point
+    output: {
+      format:         'esm',
+      entryFileNames: '[name].js',
+    },
+  },
+},
+```
+
+<Warning>
+  Without `filename: 'remoteEntry.js'`, the federation plugin outputs `remoteEntry` with a content hash in `dist/assets/`. The host cannot find it at a predictable URL.
+</Warning>
+
+<Warning>
+  Without `rollupOptions: { input: {} }`, Vite builds from `index.html` as the entry point and produces a regular web app bundle instead of a federation remote.
+</Warning>
+
+## CSS Injection
+
+Import `index.css` inside `Template.tsx` so Tailwind styles are injected when the template loads:
+
+```typescript
+// src/Template.tsx
+import './index.css';   // must be here — federation injects this into <head>
+```
+
+Without this import, the CSS file exists in `dist/assets/` but nothing ever loads it. Inline `style` props work (because they are JavaScript) but Tailwind class-based styles are missing.
+
+## Development Workflow
+
+### Standalone Template Testing (no host)
+
+```bash
+cd landing-pages/template1
+npm run dev   # serves on :5174
+```
+
+Template auto-injects `fakeConfig` and `fakeData` when `import.meta.env.DEV` is true and no props are passed.
+
+### Integration Testing (host + template)
+
+```bash
+# Terminal 1 — build and watch
+cd landing-pages/template1
+npm run build -- --watch
+
+# Terminal 2 — serve the built files
+npx serve dist -l 5174 --cors
+
+# Terminal 3 — run the host
+cd store-front
+npm run dev
+```
+
+Visit `http://localhost:5001/?store=vision` to test.
+
+## npm Scripts
+
+```json
+{
+  "scripts": {
+    "dev":     "vite",
+    "build":   "tsc -b && vite build",
+    "watch":   "vite build --watch",
+    "preview": "vite preview"
+  }
+}
+```
+
+## Production Deploy
+
+GitHub Actions builds and deploys to the VPS:
+
+```yaml
+- name: Build
+  run: |
+    cd landing-pages/template1
+    npm run build
+
+- name: Deploy to VPS 1
+  uses: appleboy/scp-action@v0.1.4
+  with:
+    source: landing-pages/template1/dist/
+    target: /j-store/public/templates/landing-page/template1/
+```
+
+Nginx then serves the files directly from disk with no Node.js process involved.

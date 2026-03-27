@@ -1,0 +1,137 @@
+---
+title: "Important Security"
+description: "Fix before public launch"
+---
+
+## 1. Nginx Rate Limiting
+
+**The risk:** Without rate limiting, anyone can send unlimited requests to the API. A simple script can send 50,000 requests per second, exhausting NestJS memory and crashing the server.
+
+**The fix:**
+
+```nginx
+limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
+
+location /api {
+  limit_req zone=api burst=50 nodelay;
+  proxy_pass http://localhost:4000;
+}
+```
+
+20 requests per second per IP. `burst=50` allows short spikes. Excess requests receive a 429 response immediately.
+
+## 2. Slug Input Validation in NestJS
+
+**The risk:** The slug comes directly from the URL and is used in a database query. Without validation:
+
+```
+GET /api/stores/../../etc/passwd       ← path traversal
+GET /api/stores/<script>alert(1)</script>  ← XSS in logs
+GET /api/stores/' OR '1'='1            ← SQL injection attempt
+```
+
+**The fix:**
+
+```typescript
+const SLUG_REGEX = /^[a-z0-9-]{3,30}$/;
+
+@Get(':slug')
+async getStore(@Param('slug') slug: string) {
+  if (!SLUG_REGEX.test(slug)) {
+    throw new BadRequestException('Invalid store slug');
+  }
+  // safe to query
+}
+```
+
+## 3. CORS Restricted to `*.J-Store.com`
+
+**The risk:** If the API uses `*` for CORS (like the template static files do), any website in the world can make authenticated API requests on behalf of your users.
+
+**The fix in NestJS:**
+
+```typescript
+app.enableCors({
+  origin: (origin, callback) => {
+    if (!origin || /^https:\/\/[a-z0-9-]+\.J-Store\.com$/.test(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("CORS: origin not allowed"));
+    }
+  },
+  credentials: true,
+});
+```
+
+Template static files keep `Access-Control-Allow-Origin: *` — that is correct and intentional. Only the API routes are restricted.
+
+## 4. Generic Error Responses
+
+**The risk:** Default NestJS error handling returns stack traces, file paths, and library versions in the response body — a map of your system for attackers.
+
+**The fix:**
+
+```typescript
+// main.ts
+app.useGlobalFilters(new HttpExceptionFilter());
+
+// http-exception.filter.ts
+@Catch()
+export class HttpExceptionFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost) {
+    const ctx = host.switchToHttp();
+    const res = ctx.getResponse();
+    const status =
+      exception instanceof HttpException ? exception.getStatus() : 500;
+
+    console.error(exception); // full error in server logs
+
+    res.status(status).json({
+      error: status === 404 ? "Store not found" : "Internal server error",
+    });
+  }
+}
+```
+
+## 5. Parameterized Queries Everywhere
+
+**The risk:** String concatenation in database queries allows SQL injection.
+
+```typescript
+// ❌ Never
+const q = `SELECT * FROM stores WHERE slug = '${slug}'`;
+
+// ✅ Always
+const result = await db.query(
+  "SELECT templateUrl, config, data FROM stores WHERE slug = $1",
+  [slug],
+);
+```
+
+## 6. UFW Firewall on VPS
+
+**The risk:** A fresh VPS has no firewall. Every port is accessible from the internet.
+
+**The fix:**
+
+```bash
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 80
+ufw allow 443
+ufw allow 22
+ufw enable
+```
+
+Port 4000 (NestJS) is now unreachable from outside. Only Nginx on 80/443 is exposed.
+
+## 7. Request Body Size Limit
+
+**The risk:** An attacker sends a 1GB POST body. The server tries to parse it and runs out of memory.
+
+**The fix in NestJS:**
+
+```typescript
+// main.ts
+app.use(express.json({ limit: "10kb" }));
+```

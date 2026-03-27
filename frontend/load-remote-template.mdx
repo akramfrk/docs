@@ -1,0 +1,106 @@
+---
+title: "loadRemoteTemplate"
+description: "The utility that dynamically loads a template bundle at runtime"
+---
+
+## Overview
+
+`loadRemoteTemplate` is the core utility that downloads and executes a remote template bundle via Module Federation. It lives in `src/utils/LoadTemplate.ts`.
+
+## Full Implementation
+
+```typescript
+// src/utils/LoadTemplate.ts
+import { type ComponentType } from "react";
+
+const ALLOWED_ORIGIN = "https://api.J-Store.com";
+
+interface FederationContainer {
+  init: (shareScope: Record<string, unknown>) => Promise<void>;
+  get: (module: string) => Promise<() => { default: ComponentType }>;
+}
+
+const cache = new Map<string, ComponentType>();
+
+async function initSharedScope(container: FederationContainer): Promise<void> {
+  const shareScope =
+    globalThis.__webpack_share_scopes__?.default ??
+    globalThis.__federation_shared__?.default ??
+    {};
+  await container.init(shareScope as Record<string, unknown>);
+}
+
+export async function loadRemoteTemplate(
+  remoteUrl: string,
+): Promise<ComponentType> {
+  // Security: block any URL not from our own domain
+  if (
+    !remoteUrl.startsWith(ALLOWED_ORIGIN) &&
+    !remoteUrl.startsWith("http://localhost")
+  ) {
+    throw new Error(
+      `Blocked: template URL not from trusted origin → ${remoteUrl}`,
+    );
+  }
+
+  if (cache.has(remoteUrl)) {
+    return cache.get(remoteUrl)!;
+  }
+
+  const container: FederationContainer = await import(
+    /* @vite-ignore */ remoteUrl
+  );
+  await initSharedScope(container);
+
+  const factory = await container.get("./Template");
+  const module = factory();
+  const Component = module.default;
+
+  cache.set(remoteUrl, Component);
+  return Component;
+}
+```
+
+## Key Decisions
+
+**URL Whitelist** — The most critical security check in the system. If an attacker modifies the `templateUrl` in the database, the host will refuse to execute it. In production, `localhost` is removed from the allowed origins.
+
+**Cache** — Prevents re-downloading and re-executing the remote bundle on every render. Without the cache, navigating between pages would re-fetch the entire template bundle each time.
+
+**`/* @vite-ignore */`** — Suppresses Vite's warning about dynamic imports with non-static strings. The URL is intentionally dynamic — this is the whole point of the system.
+
+**`initSharedScope`** — Passes the host's shared React instances to the template before it executes. Without this step the template uses its own bundled React and the singleton guarantee breaks.
+
+## The `useTemplate` Hook
+
+```typescript
+// src/hooks/useTemplate.ts
+import { useQuery } from "@tanstack/react-query";
+import { loadRemoteTemplate } from "../utils/LoadTemplate";
+import type { StoreInfo, TemplateResult } from "../types";
+
+async function fetchTemplate(storeInfo: StoreInfo): Promise<TemplateResult> {
+  const Component = await loadRemoteTemplate(storeInfo.remoteUrl);
+  return {
+    Component: Component as TemplateResult["Component"],
+    config: storeInfo.config,
+    data: storeInfo.data,
+  };
+}
+
+export function useTemplate(storeInfo: StoreInfo | null) {
+  return useQuery({
+    queryKey: ["template", storeInfo?.remoteUrl],
+    queryFn: () => fetchTemplate(storeInfo!),
+    enabled: storeInfo !== null,
+    staleTime: Infinity, // template bundle never goes stale during a session
+    retry: false, // wrong URL should fail immediately, not retry 3 times
+  });
+}
+```
+
+<Info>
+  `staleTime: Infinity` is important — a template is a static `.js` file that
+  does not change during a session. Without it React Query would refetch the
+  entire template bundle on window focus.
+</Info>

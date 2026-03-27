@@ -1,0 +1,75 @@
+---
+title: "Phased Rollout"
+description: "How infrastructure grows with the platform — build what you need now"
+---
+
+## The Principle
+
+A common mistake is over-engineering infrastructure before the product has users. J-Store infrastructure grows with the number of templates and users — not built for 1000 templates on day one.
+
+## Phase 1 — Early Stage
+
+**When:** Under 20 templates, no paying users yet.
+
+**Infrastructure:** One VPS, no load balancer, templates deployed directly via GitHub Actions.
+
+```
+GitHub Actions → SSH → VPS disk
+```
+
+```yaml
+- name: Copy to VPS
+  uses: appleboy/scp-action@v0.1.4
+  with:
+    host: ${{ secrets.VPS_HOST }}
+    source: landing-pages/template1/dist/
+    target: /j-store/public/templates/landing-page/template1/
+```
+
+**Move to Phase 2 when:** Ready to add a backup server.
+
+## Phase 2 — Growth Stage
+
+**When:** 20–200 templates, first paying users.
+
+**Infrastructure:** Two VPS servers, GitHub Actions deploys to both simultaneously.
+
+```
+GitHub Actions → SSH → VPS 1 disk
+               → SSH → VPS 2 disk  (simultaneously)
+```
+
+Both servers receive every template at the same time from the same build output. No sync step, no delay, no risk of version mismatch between servers.
+
+**Move to Phase 3 when:** Heavy traffic, want CDN caching for global performance.
+
+## Phase 3 — Production Stage
+
+**When:** 200+ templates, thousands of concurrent users, global traffic.
+
+**Infrastructure:** Add R2 or Cloudflare CDN in front of the VPS servers.
+
+Templates are served from Cloudflare edge locations globally. VPS handles only API requests. File serving moves to the edge, reducing VPS load and improving latency for international users.
+
+**R2 is NOT needed for two VPS servers.** GitHub Actions deploying directly to both is simpler and works perfectly at that scale. R2 becomes worth it only when scaling beyond 3-4 servers or needing CDN edge caching.
+
+## Summary
+
+```
+Phase 1 — under 20 templates
+  GitHub Actions → SSH → 1 VPS disk
+  Automated from day one, single server
+  When to upgrade: ready for a backup server
+
+Phase 2 — 20 to 200 templates
+  GitHub Actions → SSH → both VPS disks simultaneously
+  Full redundancy, zero downtime
+  When to upgrade: heavy global traffic
+
+Phase 3 — 200+ templates, heavy traffic
+  Add R2/CDN for edge caching
+  Templates served globally, VPS handles API only
+  When to upgrade: upgrade VPS size, not the architecture
+```
+
+The architecture never changes between phases. Only the infrastructure around it grows. A decision made in Phase 1 does not need to be undone in Phase 3.

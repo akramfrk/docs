@@ -1,0 +1,109 @@
+---
+title: "Config & Data"
+description: "How config and data flow from the Central Backend to the template"
+---
+
+## The Two Payloads
+
+Every store has two separate payloads returned by the J-Store Backend:
+
+| Payload  | Purpose                                                                | Changes                                             |
+| -------- | ---------------------------------------------------------------------- | --------------------------------------------------- |
+| `config` | Display configuration — colors, store name, text content, contact info | Set once during onboarding, rarely changes          |
+| `data`   | Store content — products, categories                                   | Changes frequently as store owner manages inventory |
+
+## The Flow
+
+```
+Central Backend DB
+  ├── stores table → templateUrl + config
+  └── products table → data.products[]
+          ↓
+J-Store Backend packages:
+  { templateUrl, config, data }
+          ↓
+Host receives as Record<string, unknown> (opaque)
+          ↓
+Host passes to Template as props
+          ↓
+Template.tsx casts to TemplateConfig + TemplateData
+          ↓
+useEffect → Zustand store
+          ↓
+Sections read from store via selectors
+```
+
+## Why the Host Treats Them as Opaque Blobs
+
+```typescript
+// Host types — no knowledge of template internals
+export interface StoreInfo {
+  remoteUrl: string;
+  config: Record<string, unknown>; // host does not know the shape
+  data: Record<string, unknown>; // host does not know the shape
+}
+```
+
+The host is completely agnostic about what is inside `config` and `data`. This is intentional — if a template changes its config schema, the host never needs to update. The template itself handles casting and validation.
+
+## Template-Side Type Casting
+
+```typescript
+// src/Template.tsx
+interface Props {
+  config?: TemplateConfig; // typed on the template side
+  data?: TemplateData;
+}
+
+export default function Template({ config, data }: Props) {
+  // TypeScript knows the full shape here
+  // The host passed Record<string, unknown> — the template asserts the real type
+}
+```
+
+## Shared vs Local Types
+
+```typescript
+// @store-templates/shared — shared across ALL templates
+export interface Product {
+  id: number;
+  name: string;
+  price: number;
+  image: string;
+  category: string;
+  description: string;
+  discount: Discount | null;
+}
+
+// src/types/index.ts — local to this template only
+export interface TemplateConfig {
+  storeName: string;
+  primaryColor: string;
+  // ... template-specific fields
+}
+
+export interface TemplateData {
+  products: Product[]; // uses the shared Product type
+}
+```
+
+`Product` is shared because every template that displays products uses the same schema. `TemplateConfig` is local because each template type has completely different config fields.
+
+## Dev Fake Data
+
+During development, fake config and data are injected automatically when no props are passed from the host:
+
+```typescript
+// src/data/fakeResponse.ts
+export const fakeApiResponse = {
+  vision: { config: visionConfig, data: sharedProducts, remoteUrl: "..." },
+  lumiere: { config: lumiereConfig, data: sharedProducts, remoteUrl: "..." },
+  regard: { config: regardConfig, data: sharedProducts, remoteUrl: "..." },
+};
+
+// Default for standalone template dev
+export const fakeConfig = visionConfig;
+export const fakeData = sharedProducts;
+```
+
+When `import.meta.env.DEV` is true and no props are passed, `Template.tsx` uses these values. In the production build, Vite tree-shakes this entire file out — it never ships to users.

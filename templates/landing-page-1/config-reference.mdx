@@ -1,0 +1,85 @@
+---
+title: "Config Reference"
+description: "Complete TemplateConfig interface for the optic store landing page"
+---
+
+## TypeScript Interface
+
+```typescript
+// src/types/index.ts
+
+export interface OpeningHours {
+  weekdays: string;   // "Lun – Sam  :  9:00 – 20:00"
+  sunday:   string;   // "Dimanche   :  Fermé"
+}
+
+export interface Stat {
+  value: string;   // "200+"
+  label: string;   // "FRAMES IN STOCK"
+}
+
+export interface Feature {
+  title:       string;
+  description: string;
+}
+
+export interface Service {
+  title:       string;
+  description: string;
+}
+
+export interface TemplateConfig {
+  // ─── General ──────────────────────────────
+  storeName:     string;   // tab title + navbar + footer
+  primaryColor:  string;   // drives ENTIRE theme — buttons, accents, gold lines
+  logoUrl:       string;   // navbar logo image (empty = text fallback)
+
+  // ─── Hero ─────────────────────────────────
+  heroTitle:     string;   // supports \n for line breaks
+  heroSubtitle:  string;
+  heroImage:     string;   // full-bleed background photo URL
+
+  // ─── About ────────────────────────────────
+  foundedYear:   string;   // "2005" — used in eyebrow label and decorative number
+  aboutTitle:    string;   // supports \n for line breaks
+  aboutText:     string;   // paragraph — displayed as-is
+  aboutImage:    string;   // store interior or team photo URL
+
+  // ─── Stats & Features ─────────────────────
+  stats:         Stat[];      // 4 recommended for the 4-column grid
+  features:      Feature[];   // 4 recommended for the 2-column grid
+
+  // ─── Services ─────────────────────────────
+  services:      Service[];   // exactly 3 for the 3-column card grid
+
+  // ─── Location ─────────────────────────────
+  address:       string;
+  phone:         string;
+  email:         string;
+  mapsUrl:       string;       // Google Maps link for "Get Directions" button
+  locationImage: string;       // store exterior photo URL (left column of location section)
+  openingHours:  OpeningHours;
+
+  // ─── Social ───────────────────────────────
+  instagram:     string;   // full URL or empty string to hide
+  facebook:      string;   // full URL or empty string to hide
+}
+
+export interface TemplateData {
+  products: Product[];   // imported from @store-templates/shared
+}
+```
+
+## Field Notes
+
+**`primaryColor`** — This is the single most impactful config field. Every button, badge, gold line, eyebrow label, hover state, and accent in the entire template reads from this value. Changing it from `#C9A84C` to `#7EB8D4` transforms the entire visual identity.
+
+**`heroTitle`** — Supports `\n` newline characters for multi-line headings. Example: `"THE ART OF\nSEEING CLEARLY"` renders as two lines in the hero section.
+
+**`services`** — The section is a 3-column grid. Providing exactly 3 services keeps the layout balanced. More than 3 will overflow into a new row.
+
+**`stats`** — The stats strip is a 4-column grid on desktop, 2x2 on mobile. 4 stats is the recommended count.
+
+**`logoUrl`** — If empty string `""`, the navbar falls back to displaying `storeName` as text with the gold `✦` symbol.
+
+**`instagram` / `facebook`** — If empty string, the icon is hidden in the footer. Never pass `null` — always pass `""` for absent social links.

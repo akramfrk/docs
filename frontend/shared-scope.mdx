@@ -1,0 +1,90 @@
+---
+title: "Shared Scope"
+description: "How React singletons are shared between the host and templates"
+---
+
+## The Problem
+
+React uses JavaScript closures to maintain state and context. If the host and a template each bundle their own copy of React, they have two different instances in memory. A `createContext()` call in the host creates a context object at memory address A. The template's `useContext()` looks at memory address B — they never connect. Hooks like `useState`, `useQuery`, and Zustand's `useStore` all break silently.
+
+## The Solution — `globalThis.__federation_shared__`
+
+Before `ReactDOM.createRoot` fires, the host declares all shared packages in a global object. When the template loads, the federation runtime checks this object before bundling its own copy of each package — and uses the host's instance instead.
+
+## Full Setup in `main.tsx`
+
+```typescript
+import React                from 'react';
+import ReactDOM             from 'react-dom/client';
+import * as ReactJSXRuntime from 'react/jsx-runtime';
+import * as ReactQuery      from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+import reactPkg      from 'react/package.json';
+import reactDomPkg   from 'react-dom/package.json';
+import reactQueryPkg from '@tanstack/react-query/package.json';
+
+import App      from './App';
+import './index.css';
+
+globalThis.__federation_shared__ = {
+  default: {
+    'react': {
+      [reactPkg.version]: {
+        get: () => Promise.resolve(() => React), loaded: true, from: 'host',
+      }
+    },
+    'react-dom': {
+      [reactDomPkg.version]: {
+        get: () => Promise.resolve(() => ReactDOM), loaded: true, from: 'host',
+      }
+    },
+    'react/jsx-runtime': {
+      [reactPkg.version]: {
+        get: () => Promise.resolve(() => ReactJSXRuntime), loaded: true, from: 'host',
+      }
+    },
+    '@tanstack/react-query': {
+      [reactQueryPkg.version]: {
+        get: () => Promise.resolve(() => ReactQuery), loaded: true, from: 'host',
+      }
+    },
+  }
+};
+
+const queryClient = new QueryClient();
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
+  </React.StrictMode>
+);
+```
+
+## Why Dynamic Version Strings
+
+Version strings are read from each package's own `package.json`, not hardcoded. If you hardcode `'19.2.4'` and then `npm update` bumps React to `19.3.0`, the shared scope advertises the wrong version. Federation's negotiation fails and you get two React instances — the exact problem this prevents.
+
+`resolveJsonModule: true` must be set in `tsconfig.app.json` to enable JSON imports.
+
+## Why `react/jsx-runtime` Is a Separate Entry
+
+Every JSX element compiles to a call to `_jsx()` from `react/jsx-runtime`. It is a physically separate package with its own entry point. Sharing `react` does not automatically share `react/jsx-runtime` — both must be declared explicitly.
+
+## Which Packages Must Be Shared
+
+```
+Must be shared (use React Context internally):
+  react
+  react-dom
+  react/jsx-runtime
+  @tanstack/react-query
+  zustand (if used across host and template)
+
+Do NOT need to be shared (no React Context):
+  axios, lodash, date-fns, zod, lucide-react
+```
+
+The test: does this package call `React.createContext()` or `useContext()` internally? If yes — share it.

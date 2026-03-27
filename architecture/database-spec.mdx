@@ -1,0 +1,106 @@
+---
+title: "Database Specification"
+description: "What the J-Store Backend needs from the Central Backend's database"
+---
+
+<Info>
+  This document is written for the **database system manager** on Team 1. The
+  J-Store Backend has one primary requirement: given a slug, return the template
+  URL and store config + data.
+</Info>
+
+## The Single Query
+
+```sql
+SELECT templateUrl, config, data
+FROM stores
+WHERE slug = $1
+LIMIT 1;
+```
+
+**If one row is returned:** J-Store Backend returns `{ templateUrl, config, data }` to the Dynamic Front-end.
+
+**If no rows are returned:** J-Store Backend returns 404.
+
+## The Stores Table
+
+```
+stores
+────────────────────────────────────────────────────
+slug          string        unique, indexed    "ahmed"
+templateUrl   string                           "https://api.J-Store.com/templates/..."
+config        jsonb                            { storeName, primaryColor, ... }
+data          jsonb                            { products: [...] }
+createdAt     timestamp
+```
+
+### The `slug` Field
+
+- Unique across all stores — no two stores can share a slug
+- **Must be indexed** — this column is hit on every single page load
+- Lowercase only, alphanumeric and hyphens `[a-z0-9-]`
+- Between 3 and 30 characters
+- **Immutable after creation** — changing a slug breaks the store's URL
+
+```sql
+CREATE UNIQUE INDEX idx_stores_slug ON stores(slug);
+```
+
+### The `config` Field (JSONB)
+
+Each template has its own config fields. There is no fixed schema across templates — storing as JSONB is correct. The J-Store Backend reads it as an opaque blob and passes it to the Dynamic Front-end without transformation.
+
+### The `data` Field (JSONB)
+
+Contains store content — products, categories, etc. Also template-specific, also stored as JSONB.
+
+## Complete Table Definition (PostgreSQL)
+
+```sql
+CREATE TABLE stores (
+  id           SERIAL PRIMARY KEY,
+  slug         VARCHAR(30)  NOT NULL UNIQUE,
+  templateUrl  TEXT         NOT NULL,
+  config       JSONB        NOT NULL DEFAULT '{}',
+  data         JSONB        NOT NULL DEFAULT '{}',
+  createdAt    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX idx_stores_slug ON stores(slug);
+```
+
+## Products Schema
+
+```json
+{
+  "id": 1,
+  "name": "Ray-Ban Aviator Classic",
+  "price": 12900,
+  "image": "https://...",
+  "category": "Sunglasses",
+  "description": "Timeless aviator design.",
+  "discount": {
+    "value": 20,
+    "deadline": "2026-04-01"
+  }
+}
+```
+
+| Field               | Type             | Required    | Notes                          |
+| ------------------- | ---------------- | ----------- | ------------------------------ |
+| `id`                | `number`         | ✅          | Unique identifier              |
+| `name`              | `string`         | ✅          | Product name                   |
+| `price`             | `number`         | ✅          | Raw number, no currency symbol |
+| `image`             | `string`         | ✅          | Full absolute URL              |
+| `category`          | `string`         | ✅          | Used for filtering             |
+| `description`       | `string`         | ✅          | Short description              |
+| `discount`          | `object \| null` | ✅          | `null` if no discount          |
+| `discount.value`    | `number`         | if discount | Percentage — `20` = 20% off    |
+| `discount.deadline` | `string`         | if discount | ISO format `"YYYY-MM-DD"`      |
+
+## What the Database Manager Does NOT Need to Handle
+
+- Config validation — handled by the onboarding flow on the ERP side
+- Template files — static files on the file server
+- User accounts and authentication — separate system
+- Config schema per template — the J-Store Backend passes it through as-is

@@ -1,0 +1,85 @@
+---
+title: "Routing & Slug Resolution"
+description: "How the host resolves which store to render"
+---
+
+## How Slugs Work
+
+Every store owner gets a subdomain based on their slug:
+
+```
+ahmed.J-Store.com   → slug = "ahmed"
+sara.J-Store.com    → slug = "sara"
+karim.J-Store.com   → slug = "karim"
+```
+
+The host reads the subdomain from `window.location.hostname` and uses it as the lookup key for the API call.
+
+## In Development — Query Parameter
+
+During development, subdomains do not work on `localhost`. The host reads the slug from a query parameter instead:
+
+```
+http://localhost:5001/?store=vision    → slug = "vision"
+http://localhost:5001/?store=lumiere   → slug = "lumiere"
+```
+
+## Slug Resolution in `App.tsx`
+
+```typescript
+// Development — reads from ?store= query param
+const slug =
+  new URLSearchParams(window.location.search).get("store") ?? "vision";
+
+// Production — reads from subdomain
+const slug = window.location.hostname.split(".")[0];
+```
+
+Switch between these two approaches based on the environment:
+
+```typescript
+const slug = import.meta.env.DEV
+  ? (new URLSearchParams(window.location.search).get("store") ?? "vision")
+  : window.location.hostname.split(".")[0];
+```
+
+## What Happens When the Store Is Not Found
+
+```typescript
+const storeInfo = fakeApiResponse[slug] ?? null;
+```
+
+If `storeInfo` is `null`, `useTemplate` is not enabled (`enabled: storeInfo !== null`). The host stays in a loading state without firing any API call.
+
+In production, the J-Store Backend returns a 404. The host should handle this:
+
+```typescript
+if (isError) {
+  const status = (error as any)?.response?.status;
+  if (status === 404) {
+    return <div>Store not found.</div>;
+  }
+  return <div>Something went wrong.</div>;
+}
+```
+
+## Nginx Wildcard — One Rule for All Stores
+
+```nginx
+server {
+  listen 80;
+  server_name *.J-Store.com;   ← matches ahmed, sara, karim — everything
+
+  root /j-store/host/dist;
+
+  location / {
+    try_files $uri $uri/ /index.html;   ← React Router fallback
+  }
+}
+```
+
+The `*.J-Store.com` wildcard means adding a new store requires zero Nginx config changes. The store owner's slug is registered in the database by Team 1 — the infrastructure never changes.
+
+## `try_files` — Why It Is Critical
+
+When a customer visits `ahmed.J-Store.com/products`, that path does not exist as a file on disk. Without `try_files`, Nginx returns a 404. With it, Nginx serves `index.html` and the React app handles the URL client-side. This makes React Router work in production.

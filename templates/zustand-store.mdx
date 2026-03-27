@@ -1,0 +1,159 @@
+---
+title: "Zustand Store Pattern"
+description: "How config and data are distributed inside a template"
+---
+
+## The Pattern
+
+Props arrive from the host at the top level (`Template.tsx`). They are immediately pushed into a Zustand store. Every section component reads directly from the store — zero prop drilling.
+
+```
+Host passes { config, data } as props
+        ↓
+Template.tsx → useEffect → Zustand store (setConfig, setData)
+        ↓
+Navbar reads: storeName, primaryColor, logoUrl
+Hero reads: heroTitle, heroSubtitle, heroImage
+About reads: foundedYear, aboutTitle, aboutText
+Services reads: services[]
+Collection reads: products[]
+...
+```
+
+## The Store
+
+```typescript
+// src/store/templateStore.ts
+import { create } from 'zustand';
+import type { TemplateConfig, TemplateData } from '../types';
+
+interface TemplateStore {
+  config:    TemplateConfig | null;
+  data:      TemplateData   | null;
+  setConfig: (config: TemplateConfig) => void;
+  setData:   (data: TemplateData)     => void;
+}
+
+export const useTemplateStore = create<TemplateStore>((set) => ({
+  config:    null,
+  data:      null,
+  setConfig: (config) => set({ config }),
+  setData:   (data)   => set({ data }),
+}));
+```
+
+## Selectors
+
+Selectors are focused hooks that each component uses to read only what it needs.
+
+<Warning>
+  Selectors that return **objects** must use `useShallow` from `zustand/react/shallow`. Without it, a new object is created on every render, causing an infinite re-render loop. Selectors that return **primitives** do not need `useShallow`.
+</Warning>
+
+```typescript
+// src/store/selectors.ts
+import { useShallow } from 'zustand/react/shallow';
+import { useTemplateStore } from './templateStore';
+
+// Primitive selectors — no useShallow needed
+export const useStoreName    = () => useTemplateStore((s) => s.config?.storeName    ?? '');
+export const usePrimaryColor = () => useTemplateStore((s) => s.config?.primaryColor ?? '#C9A84C');
+export const useLogoUrl      = () => useTemplateStore((s) => s.config?.logoUrl      ?? '');
+export const useProducts     = () => useTemplateStore((s) => s.data?.products       ?? []);
+export const useStats        = () => useTemplateStore((s) => s.config?.stats        ?? []);
+export const useFeatures     = () => useTemplateStore((s) => s.config?.features     ?? []);
+export const useServices     = () => useTemplateStore((s) => s.config?.services     ?? []);
+
+// Object selectors — useShallow prevents infinite loop
+export const useHero = () => useTemplateStore(
+  useShallow((s) => ({
+    title:    s.config?.heroTitle    ?? '',
+    subtitle: s.config?.heroSubtitle ?? '',
+    image:    s.config?.heroImage    ?? '',
+  }))
+);
+
+export const useAbout = () => useTemplateStore(
+  useShallow((s) => ({
+    foundedYear: s.config?.foundedYear ?? '',
+    title:       s.config?.aboutTitle  ?? '',
+    text:        s.config?.aboutText   ?? '',
+    image:       s.config?.aboutImage  ?? '',
+  }))
+);
+
+export const useLocation = () => useTemplateStore(
+  useShallow((s) => ({
+    address:       s.config?.address       ?? '',
+    phone:         s.config?.phone         ?? '',
+    email:         s.config?.email         ?? '',
+    mapsUrl:       s.config?.mapsUrl       ?? '',
+    locationImage: s.config?.locationImage ?? '',
+    openingHours:  s.config?.openingHours  ?? { weekdays: '', sunday: '' },
+  }))
+);
+
+export const useSocial = () => useTemplateStore(
+  useShallow((s) => ({
+    instagram: s.config?.instagram ?? '',
+    facebook:  s.config?.facebook  ?? '',
+  }))
+);
+```
+
+## Template Entry Point
+
+```typescript
+// src/Template.tsx
+/// <reference types="vite/client" />
+import './index.css';
+import { useEffect }        from 'react';
+import { useTemplateStore } from '@/store/templateStore';
+import { App }              from '@/App';
+import type { TemplateConfig, TemplateData } from '@/types';
+import { fakeConfig, fakeData } from '@/data/fakeResponse';
+
+interface Props {
+  config?: TemplateConfig;
+  data?:   TemplateData;
+}
+
+export default function Template({ config, data }: Props) {
+  const setConfig = useTemplateStore((s) => s.setConfig);
+  const setData   = useTemplateStore((s) => s.setData);
+
+  const resolvedConfig = config ?? (import.meta.env.DEV ? fakeConfig : null);
+  const resolvedData   = data   ?? (import.meta.env.DEV ? fakeData   : null);
+
+  useEffect(() => {
+    const { setConfig, setData } = useTemplateStore.getState();
+    if (resolvedConfig) setConfig(resolvedConfig);
+    if (resolvedData)   setData(resolvedData);
+  }, [resolvedConfig, resolvedData]);
+
+  if (!resolvedConfig || !resolvedData) return null;
+
+  return <App />;
+}
+```
+
+## Critical Rule — No `persist` Middleware
+
+```typescript
+// ❌ Never do this on the template store
+export const useTemplateStore = create(persist<TemplateStore>(...));
+```
+
+The store is populated fresh from props on every mount. `persist` would show stale data from the last visit until props arrive and overwrite it. Props are the source of truth — the store is a distribution mechanism.
+
+## Using `getState()` for Actions in Effects
+
+When reading Zustand actions inside `useEffect`, use `getState()` instead of selecting them as hook values. This avoids the ESLint `exhaustive-deps` warning since actions are stable and never change:
+
+```typescript
+useEffect(() => {
+  const { setConfig, setData } = useTemplateStore.getState();
+  if (resolvedConfig) setConfig(resolvedConfig);
+  if (resolvedData)   setData(resolvedData);
+}, [resolvedConfig, resolvedData]);
+```
